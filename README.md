@@ -27,7 +27,7 @@ Run a test program on the simulated CPU (assembly or C source, optional expected
 
 ```sh
 bash test/run_semihost.shs <test.s> [expected_substring]
-bash test/run_test.shs test_add.s [expected_led_value]
+bash test/run_test.shs <test.s> [expected_led_value]
 ```
 
 ## Core
