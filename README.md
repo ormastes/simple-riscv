@@ -1,109 +1,67 @@
-# FPGA RISC-V CPU Project
+<p align="center"><img src="https://raw.githubusercontent.com/ormastes/simple/release/1.0.0/assets/brand/simple-iceman.svg" width="72" alt="Simple"></p>
 
-Handwritten RV32I single-cycle CPU with semihosting, validated in GHDL simulation and carrying a historical ZedBoard-specific Vivado wrapper.
+# simple-riscv
 
-This directory is the current in-repo runnable RTL CPU lane. It is not generated from
-Simple today. Repo-native generated RV32/RV64 work lives under `src/hardware/` as
-contract/orchestration code. The default generated-core proof lanes remain
-`generated_rv32_linux` and `generated_rv64_linux`.
-External Linux-capable RTL lanes (`reference_external_rv32_linux`,
-`reference_external_rv64_linux`) remain cross-checks, not substitutes.
+A handwritten RV32I single-cycle CPU in VHDL with RISC-V semihosting, simulated with GHDL, plus FPGA bring-up assets and generated RV32/RV64 test programs.
 
-## Support Status
+Part of the Simple ecosystem: [simple](https://github.com/ormastes/simple) (language and compiler) and [simply](https://github.com/ormastes/simply).
 
-- GHDL simulation is the verified path for this handwritten RV32I lane.
-- `build.tcl`, `program.tcl`, and `constraints/zedboard.xdc` are ZedBoard-specific historical bring-up assets.
-- The repo now records known board facts for `MLK-S02-100T`, emits per-arch generated Linux boot product manifests, and ships a board wrapper at `scripts/mlk_s02_100t_generated_linux.shs`.
-- The checked-in `MLK-S02-100T` XDC is still a scaffold fallback. A real hardware run still needs authoritative local board constraints or vendor files.
-- The repo-native generated FPGA manifest still supports `xilinx_generic`, but `--board=mlk_s02_100t` now emits explicit `mlk_s02_100t_rv32_linux` and `mlk_s02_100t_rv64_linux` product contracts.
+## Status
 
-## Quick Start
+- GHDL simulation is the verified path for the handwritten RV32I core.
+- ZedBoard files (`build.tcl`, `program.tcl`, `constraints/zedboard.xdc`) are historical bring-up assets, not a validated hardware lane.
+- `MLK-S02-100T` files (`constraints/mlk_s02_100t*.xdc`, `build_mlk_s02_100t*.tcl`, `rtl/mlk_s02_100t_*`) are scaffolds. The constraints are marked unverified and need authoritative board files before a real hardware run.
+- `rtl/simple_rv64gc_core.vhd` and the `sw/generated_rv*` programs belong to the generated RV32/RV64 lanes; `generate_linux_rtl.spl` is the generator entry point.
 
-```bash
-# Run semihosting test on GHDL-simulated CPU
-bash src/lib/nogc_async_mut_noalloc/baremetal/ghdl_runner.shs <binary.elf>
+See [STATUS.md](STATUS.md) for the detailed status report.
 
-# Run the hello world semihost test
-riscv64-linux-gnu-as -march=rv32i -mabi=ilp32 -o /tmp/test.o \
-    examples/09_embedded/baremetal/baremetal/hello_riscv32_semihost.s
-riscv64-linux-gnu-ld -m elf32lriscv -Ttext=0x80000000 --no-relax -o /tmp/test.elf /tmp/test.o
-bash src/lib/nogc_async_mut_noalloc/baremetal/ghdl_runner.shs /tmp/test.elf
+## Requirements
+
+- `ghdl`
+- RISC-V binutils (`riscv64-linux-gnu-as`, `-ld`, `-objcopy`)
+- Vivado, only for the FPGA flows
+
+## Quick start
+
+Run a test program on the simulated CPU (assembly or C source, optional expected output substring):
+
+```sh
+bash test/run_semihost.shs <test.s> [expected_substring]
+bash test/run_test.shs <test.s> [expected_led_value]
 ```
 
-## Architecture
+## Core
 
-Single-cycle RV32I CPU:
+| Module | File |
+|--------|------|
+| Package (opcodes, ALU ops, semihosting constants) | `rtl/rv32i_pkg.vhd` |
+| Register file | `rtl/regfile.vhd` |
+| ALU | `rtl/alu.vhd` |
+| Decoder | `rtl/decoder.vhd` |
+| Core (datapath, semihosting detection) | `rtl/rv32i_core.vhd` |
+| Testbenches | `rtl/tb_*.vhd` |
 
-| Module | File | Description |
-|--------|------|-------------|
-| rv32i_pkg | `rtl/rv32i_pkg.vhd` | Opcodes, ALU ops, semihosting constants |
-| regfile | `rtl/regfile.vhd` | 32x32 register file, SP init, a0/a1 readout |
-| alu | `rtl/alu.vhd` | ADD/SUB/SLL/SLT/XOR/SRL/SRA/OR/AND |
-| decoder | `rtl/decoder.vhd` | I/R/S/B/U/J decode, immediate gen, control |
-| rv32i_core | `rtl/rv32i_core.vhd` | Datapath + semihosting detection |
-| tb_semi_run | `rtl/tb_semi_run.vhd` | Testbench: loads program, handles semihosting I/O |
+Semihosting is detected by the sequence `slli zero,zero,0x1f; ebreak; srai zero,zero,7`. Supported operations: `SYS_WRITEC` (0x03), `SYS_WRITE0` (0x04), `SYS_EXIT` (0x18), with `a0` as the operation and `a1` as the parameter pointer.
 
-## Semihosting Support
+Memory map: 64 KB unified RAM at `0x80000000`; link programs with `-Ttext=0x80000000`.
 
-The CPU detects the RISC-V semihosting magic sequence:
-```
-slli zero, zero, 0x1f   (0x01f01013)
-ebreak                   (0x00100073)
-srai zero, zero, 0x7    (0x40705013)
-```
+## Layout
 
-Supported operations:
-- **SYS_WRITE0** (0x04): print null-terminated string from memory
-- **SYS_WRITEC** (0x03): print single character
-- **SYS_EXIT** (0x18): halt with exit code
+| Path | Contents |
+|------|----------|
+| `rtl/` | VHDL sources and testbenches |
+| `sw/`, `test/` | Assembly and C test programs, test scripts |
+| `constraints/` | FPGA pin constraints |
+| `*.tcl` | Vivado build and programming scripts |
+| `rv64_fpga_hello/` | RV64 bare-metal hello payload (see its README) |
 
-Register convention: `a0` = operation, `a1` = parameter pointer.
+## FPGA flow (historical, requires Vivado)
 
-## GHDL Runner
-
-`src/lib/nogc_async_mut_noalloc/baremetal/ghdl_runner.shs` — drop-in replacement for `qemu_runner.spl`.
-
-```bash
-# Usage
-./ghdl_runner.shs <binary.elf> [--timeout=30]
-
-# Exit codes: 0=pass, 1=fail, 124=timeout
-```
-
-Pipeline: ELF → objcopy → VHDL memory init → GHDL compile → simulate → parse semihosting output.
-
-Requires: `ghdl`, `riscv64-linux-gnu-objcopy`, `python3`.
-
-## Memory Map
-
-| Address | Size | Description |
-|---------|------|-------------|
-| 0x80000000 | 64KB | Unified RAM (code + data + stack) |
-| SP init | 0x80000FFC | Stack pointer (top of 4KB in regfile) |
-
-Programs must be linked with `-Ttext=0x80000000`.
-
-## Historical ZedBoard Deployment (requires Vivado)
-
-This flow is board-specific and should not be treated as proof that FPGA hardware support is currently validated in the repo's public lane set.
-
-```bash
-cd examples/09_embedded/fpga_riscv
+```sh
 vivado -mode batch -source build.tcl     # synthesize
-vivado -mode batch -source program.tcl   # flash
+vivado -mode batch -source program.tcl   # program the board
 ```
 
-For `MLK-S02-100T` or other new Artix-7 100T boards, use the bring-up guide in `doc/07_guide/hardware/xilinx_fpga_board_bringup.md` instead of reusing the ZedBoard files unchanged.
+## License
 
-Current `MLK-S02-100T` scaffolds:
-- `constraints/mlk_s02_100t.xdc`
-- `rtl/mlk_s02_100t_wrapper_stub.vhd`
-- `build_mlk_s02_100t.tcl`
-- `program_mlk_s02_100t.tcl`
-- `../../scripts/mlk_s02_100t_generated_linux.shs`
-- `../../scripts/mlk_s02_100t_generated_linux_boot.shs`
-
-## Platform Cable USB II
-
-Firmware auto-loads via udev rule (`/etc/udev/rules.d/99-xilinx-platform-cable.rules`).
-Manual: `fxload -t fx2lp -I /etc/xilinx-xusb/xusbdfwu.hex -D /dev/bus/usb/001/XXX`
+No license file is present in this repository yet.
