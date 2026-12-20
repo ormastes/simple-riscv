@@ -1,3 +1,5 @@
+<p align="center"><img src="https://raw.githubusercontent.com/ormastes/simple/release/1.0.0/assets/brand/simple-iceman.svg" width="72" alt="Simple"></p>
+
 # simple-riscv
 
 A handwritten RV32I single-cycle CPU in VHDL with RISC-V semihosting, simulated with GHDL, plus FPGA bring-up assets and generated RV32/RV64 test programs.
