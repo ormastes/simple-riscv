@@ -16,7 +16,7 @@ fn main() -> i32:
 
     match generate_default_riscv_fpga_rtl_bundle(out_dir):
         Ok(bundle):
-            print "Generated RISC-V FPGA RTL bundle: {bundle.root_dir}"
+            print "Generated RISC-V FPGA RTL bundle: {bundle.output_dir}"
             for path in bundle.generated_files:
                 print "Output: {path}"
             return 0
